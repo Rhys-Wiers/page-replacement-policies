@@ -1,1 +1,0 @@
-/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/vmtrace.dir/link.d CMakeFiles/vmtrace.dir/main.cpp.o -o vmtrace
