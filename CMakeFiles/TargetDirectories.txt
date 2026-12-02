@@ -1,0 +1,4 @@
+/home/rhys/desktop/school/cis452/prog-assignments/vmtrace/CMakeFiles/vmtrace.dir
+/home/rhys/desktop/school/cis452/prog-assignments/vmtrace/CMakeFiles/short-loop.dir
+/home/rhys/desktop/school/cis452/prog-assignments/vmtrace/CMakeFiles/edit_cache.dir
+/home/rhys/desktop/school/cis452/prog-assignments/vmtrace/CMakeFiles/rebuild_cache.dir
