@@ -1,18 +1,18 @@
+#include <cstdint>
 #include <cstdio>
 #include <iostream>
-#include <unordered_set>
-#include <unordered_map>
-#include <queue>
 #include <list>
-#include <string_view>
-#include <string>
 #include <optional>
-#include <cstdint>
-#include <vector>
+#include <queue>
+#include <string>
+#include <string_view>
 #include <sys/ptrace.h>
 #include <sys/user.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 pid_t spawn_child(char *child_args[]) {
   pid_t ch_pid = fork();
@@ -22,20 +22,14 @@ pid_t spawn_child(char *child_args[]) {
   }
 
   if (ch_pid == 0) {
-    // Tell parent to trace this process (pid/addr/data are ignored for
-    // PTRACE_TRACEME)
     ptrace(PTRACE_TRACEME, 0, nullptr, nullptr);
-
-    raise(SIGSTOP); // Stop myself so the parent can attach/sync
-
+    raise(SIGSTOP);
     execvp(child_args[0], child_args);
-
     perror("execvp failed");
     _exit(1);
   }
 
   int status = 0;
-
   waitpid(ch_pid, &status, 0);
   ptrace(PTRACE_CONT, ch_pid, nullptr, nullptr);
   waitpid(ch_pid, &status, 0);
@@ -59,7 +53,7 @@ std::optional<uint64_t> next_address(pid_t ch_pid) {
     if (ptrace(PTRACE_GETREGS, ch_pid, nullptr, &regs) == -1) {
       return std::nullopt;
     }
-    return (regs.rip);
+    return regs.rip;
   }
 
   return std::nullopt;
@@ -78,30 +72,29 @@ void sim_fifo(pid_t ch_pid, int num_pgs, bool verbose = false,
 
     if (in_memory.count(page)) {
       if (verbose && !quiet) {
-        std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                  << '\n';
+        std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                  << std::hex << *rip << std::dec << '\n';
       }
       continue;
     }
 
     ++page_faults;
-    std::optional<uint64_t> removed = std::nullopt;
 
-    if (in_memory.size() == num_pgs) {
+    if (in_memory.size() == static_cast<size_t>(num_pgs)) {
       uint64_t oldest = queue.front();
       queue.pop();
       in_memory.erase(oldest);
-      removed = oldest;
     }
 
     in_memory.insert(page);
     queue.push(page);
 
     if (!quiet) {
-      std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                << " Page: " << page << '\n';
+      std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                << std::hex << *rip << " Page: 0x" << page << std::dec << '\n';
     } else {
-      std::cout << "Page Fault #" << page_faults << " at " << page << '\n';
+      std::cout << "Page Fault #" << page_faults << " at 0x" << std::hex << page
+                << std::dec << '\n';
     }
   }
 
@@ -129,30 +122,29 @@ void sim_lru(pid_t ch_pid, int num_pgs, bool verbose = false,
       list.splice(list.begin(), list, it->second);
 
       if (verbose && !quiet) {
-        std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                  << '\n';
+        std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                  << std::hex << *rip << std::dec << '\n';
       }
       continue;
     }
 
     ++page_faults;
-    std::optional<uint64_t> removed = std::nullopt;
 
-    if (in_memory.size() == num_pgs) {
+    if (in_memory.size() == static_cast<size_t>(num_pgs)) {
       uint64_t oldest = list.back();
       list.pop_back();
       in_memory.erase(oldest);
-      removed = oldest;
     }
 
     list.push_front(page);
     in_memory[page] = list.begin();
 
     if (!quiet) {
-      std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                << " Page: " << page << '\n';
+      std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                << std::hex << *rip << " Page: 0x" << page << std::dec << '\n';
     } else {
-      std::cout << "Page Fault #" << page_faults << " at " << page << '\n';
+      std::cout << "Page Fault #" << page_faults << " at 0x" << std::hex << page
+                << std::dec << '\n';
     }
   }
 
@@ -179,15 +171,15 @@ void sim_lfu(pid_t ch_pid, int num_pgs, bool verbose = false,
       ++it->second;
 
       if (verbose && !quiet) {
-        std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                  << '\n';
+        std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                  << std::hex << *rip << std::dec << '\n';
       }
       continue;
     }
 
     ++page_faults;
 
-    if (in_memory.size() == num_pgs) {
+    if (in_memory.size() == static_cast<size_t>(num_pgs)) {
       auto least_it = in_memory.begin();
       for (auto cur = in_memory.begin(); cur != in_memory.end(); ++cur) {
         if (cur->second < least_it->second) {
@@ -200,10 +192,11 @@ void sim_lfu(pid_t ch_pid, int num_pgs, bool verbose = false,
     in_memory[page] = 1;
 
     if (!quiet) {
-      std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                << " Page: " << page << '\n';
+      std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                << std::hex << *rip << " Page: 0x" << page << std::dec << '\n';
     } else {
-      std::cout << "Page Fault #" << page_faults << " at " << page << '\n';
+      std::cout << "Page Fault #" << page_faults << " at 0x" << std::hex << page
+                << std::dec << '\n';
     }
   }
 
@@ -234,16 +227,15 @@ void sim_clock(pid_t ch_pid, int num_pgs, bool verbose = false,
       ref_bit[it->second] = true;
 
       if (verbose && !quiet) {
-        std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                  << '\n';
+        std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                  << std::hex << *rip << std::dec << '\n';
       }
       continue;
     }
 
     ++page_faults;
-    std::optional<uint64_t> removed = std::nullopt;
 
-    if (pgs.size() < num_pgs) {
+    if (pgs.size() < static_cast<size_t>(num_pgs)) {
       size_t slot = pgs.size();
       pgs.push_back(page);
       ref_bit.push_back(true);
@@ -265,10 +257,11 @@ void sim_clock(pid_t ch_pid, int num_pgs, bool verbose = false,
     }
 
     if (!quiet) {
-      std::cout << "[" << mem_refs << "/" << page_faults << "] At: " << *rip
-                << " Page: " << page << '\n';
+      std::cout << "[" << mem_refs << "/" << page_faults << "] At: 0x"
+                << std::hex << *rip << " Page: 0x" << page << std::dec << '\n';
     } else {
-      std::cout << "Page Fault #" << page_faults << " at " << page << '\n';
+      std::cout << "Page Fault #" << page_faults << " at 0x" << std::hex << page
+                << std::dec << '\n';
     }
   }
 
@@ -302,7 +295,7 @@ int main(int argc, char *argv[]) {
 
     if (p_prev) {
       if (!algs.count(arg)) {
-        std::cerr << "Invalid algorithm" << arg << '\n';
+        std::cerr << "Invalid algorithm: " << arg << '\n';
         return 1;
       }
       alg = arg;
@@ -310,7 +303,7 @@ int main(int argc, char *argv[]) {
     } else if (n_prev) {
       num_pgs = std::stoi(arg);
       if (num_pgs <= 0) {
-        std::cerr << "Invalid size" << arg << '\n';
+        std::cerr << "Invalid size: " << arg << '\n';
         return 1;
       }
       n_prev = false;
@@ -357,63 +350,5 @@ int main(int argc, char *argv[]) {
     sim_clock(ch_pid, num_pgs, v, q);
   }
 
-  return 0;
-}
-
-int temp(int argc, char *argv[]) {
-  pid_t ch_pid = fork();
-
-  if (ch_pid == 0) {
-    // Tell parent to trace this process (pid/addr/data are ignored for
-    // PTRACE_TRACEME)
-    ptrace(PTRACE_TRACEME, 0, nullptr, nullptr);
-
-    raise(SIGSTOP); // Stop myself so the parent can attach/sync
-
-    char *args[] = {(char *)"./short-loop", nullptr};
-
-    execvp(args[0], args);
-
-    perror("execvp failed");
-
-    return 1;
-  } else {
-    user_regs_struct regs{};
-    int status = 0;
-
-    // Wait for the child's initial SIGSTOP
-    waitpid(ch_pid, &status, 0);
-
-    // 2. Let the child run through raise() and execvp() until execve's
-    // SIGTRAP at _start
-    ptrace(PTRACE_CONT, ch_pid, nullptr, nullptr);
-    waitpid(ch_pid, &status, 0);
-
-    // Start single-stepping instructions
-    ptrace(PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
-
-    while (true) {
-      pid_t who = waitpid(ch_pid, &status, 0);
-
-      // Exit loop if waitpid fails or if the child process has terminated
-      if (who == -1 || WIFEXITED(status) || WIFSIGNALED(status)) {
-        break;
-      }
-
-      // Only read registers if the child stopped on a signal (e.g., SIGTRAP)
-      if (WIFSTOPPED(status)) {
-        if (ptrace(PTRACE_GETREGS, ch_pid, nullptr, &regs) == -1) {
-          perror("PTRACE_GETREGS");
-          break;
-        }
-
-        std::printf("RIP: 0x%llx\n", regs.rip);
-        std::printf("PAGE NUM: %llu\n", (regs.rip >> PAGE_SHIFT));
-      }
-
-      // Advance by one CPU instruction
-      ptrace(PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
-    }
-  }
   return 0;
 }
